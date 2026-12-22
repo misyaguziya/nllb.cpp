@@ -1,0 +1,75 @@
+name: Windows x64 release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_tag:
+        description: Asset version, for example vrct-7a2f48a-r1
+        required: true
+        type: string
+  push:
+    tags:
+      - 'vrct-7a2f48a-r*'
+
+permissions: {}
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build and check the ZIP
+        shell: powershell
+        env:
+          BUILD_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.build_tag || github.ref_name }}
+        run: |
+          if ($env:BUILD_TAG -cnotmatch '^vrct-7a2f48a-r[1-9][0-9]*\z') { throw 'Invalid build tag' }
+          & .\release\build.cmd -BuildTag $env:BUILD_TAG -Work "$env:RUNNER_TEMP/build-n" -Cache "$env:RUNNER_TEMP/sources-n" -Out "$env:RUNNER_TEMP/release-n"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-x64
+          path: ${{ runner.temp }}/release-n/
+          if-no-files-found: error
+          compression-level: 0
+
+  draft-release:
+    if: github.event_name == 'push' && github.repository == 'misyaguziya/nllb.cpp'
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-x64
+          path: assets
+      - name: Verify the release ZIP hash
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "nllb.cpp-$env:GITHUB_REF_NAME-windows-x64.zip"
+          $digest = (Get-FileHash -LiteralPath "assets/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content -LiteralPath "assets/$name.sha256" -Raw).Trim() -cne "$digest  $name") {
+              throw 'Release ZIP failed SHA-256 verification'
+          }
+      - uses: softprops/action-gh-release@5be0e66d93ac7ed76da52eca8bb058f665c3a5fe # v2.4.2
+        with:
+          draft: true
+          name: nllb.cpp ${{ github.ref_name }} (Windows x64)
+          body: Windows x64 CPU/Vulkan build. See release/README.md and the adjacent SHA-256 file.
+          fail_on_unmatched_files: true
+          overwrite_files: false
+          files: |
+            assets/nllb.cpp-${{ github.ref_name }}-windows-x64.zip
+            assets/nllb.cpp-${{ github.ref_name }}-windows-x64.zip.sha256
