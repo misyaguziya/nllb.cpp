@@ -4,7 +4,7 @@ This fork adds Windows packaging for [nllb.cpp at 7a2f48a](https://github.com/Ja
 
 ## Build on Windows
 
-Use Visual Studio 2022 with x64 MSVC 14.44 and Windows SDK 10.0.26100.0. Run this from the repository root in PowerShell.
+Use Visual Studio 2022 with x64 MSVC 14.44 and Windows SDK 10.0.26100.0, and 7-Zip. Run this from the repository root in PowerShell.
 
 ```powershell
 .\release\build.cmd -BuildTag vrct-7a2f48a-r1 -Work .\work-r1 -Cache .\_build\cache -Out .\dist

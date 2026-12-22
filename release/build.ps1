@@ -12,6 +12,8 @@ function Expand-VulkanSdk([string] $Installer, [string] $Sdk) {
     # Qt installer as data. The byte ranges are specific to SDK 1.4.370.0 x64.
     $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Installer))
     $payload = Join-Path $Sdk 'payload.7z'
+    # The tar.exe on windows-2022 cannot read LZMA.
+    $env:PATH += ";$env:ProgramFiles\7-Zip"
     try {
         foreach ($archive in @(
             @{ Offset = 34778972; Size = 171067028; Files = @('Bin/glslc.exe', 'Bin/shaderc_shared.dll') }
@@ -20,7 +22,7 @@ function Expand-VulkanSdk([string] $Installer, [string] $Sdk) {
         )) {
             $reader.BaseStream.Position = $archive.Offset
             [IO.File]::WriteAllBytes($payload, $reader.ReadBytes($archive.Size))
-            Invoke-Checked tar.exe (@('-xf', $payload, '-C', $Sdk) + $archive.Files)
+            Invoke-Checked 7z.exe (@('x', $payload, "-o$Sdk", '-y') + $archive.Files)
         }
     } finally {
         $reader.Dispose()
